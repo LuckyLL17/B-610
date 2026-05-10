@@ -100,6 +100,13 @@
         @close="showSettings = false"
         @save="saveDistanceSettings"
       />
+
+      <!-- 历史记录详情弹窗 -->
+      <HistoryDetail
+        :is-open="showHistoryDetail"
+        :history-item="selectedHistoryItem"
+        @close="showHistoryDetail = false"
+      />
     </div>
   </div>
 </template>
@@ -111,6 +118,7 @@ import PaceToTimeCalculator from './components/PaceToTimeCalculator.vue'
 import ResultDisplay from './components/ResultDisplay.vue'
 import DistanceSettings from './components/DistanceSettings.vue'
 import HistoryList from './components/HistoryList.vue'
+import HistoryDetail from './components/HistoryDetail.vue'
 import { calculatePaceFromTime, calculateTimeFromPace } from './api/calculator'
 
 // ========== 基础状态 ==========
@@ -131,6 +139,10 @@ const historyList = ref([])
 const HISTORY_STORAGE_KEY = 'marathonCalculatorHistory'
 // 最大历史记录数量限制
 const MAX_HISTORY_ITEMS = 50
+// 历史记录详情弹窗是否显示
+const showHistoryDetail = ref(false)
+// 当前选中的历史记录项（用于详情弹窗）
+const selectedHistoryItem = ref(null)
 
 // ========== 页面初始化：加载缓存数据 ==========
 onMounted(() => {
@@ -252,15 +264,14 @@ const clearAllHistory = () => {
 }
 
 /**
- * 从历史记录中恢复数据并显示结果
+ * 点击历史记录时打开详情弹窗
  * @param {Object} item - 历史记录项
  */
 const selectHistoryItem = (item) => {
-  // 切换到对应的计算类型标签页
-  activeTab.value = item.type === 'timeToPace' ? 'time' : 'pace'
-  // 直接显示保存的结果
-  result.value = item.resultData
-  error.value = null
+  // 设置当前选中的历史记录
+  selectedHistoryItem.value = item
+  // 打开详情弹窗
+  showHistoryDetail.value = true
 }
 
 // 保存距离设置
