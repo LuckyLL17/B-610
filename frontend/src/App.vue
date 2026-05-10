@@ -66,9 +66,20 @@
           />
         </div>
 
-        <!-- 右侧：结果展示 -->
-        <div class="card animate-fade-in">
-          <ResultDisplay :result="result" :loading="loading" :error="error" />
+        <!-- 右侧：结果展示 + 历史记录 -->
+        <div class="space-y-8">
+          <div class="card animate-fade-in">
+            <ResultDisplay :result="result" :loading="loading" :error="error" />
+          </div>
+
+          <!-- 历史记录面板 -->
+          <div class="card animate-fade-in">
+            <CalculationHistory
+              :history-list="historyList"
+              @remove="handleRemoveHistory"
+              @clear="handleClearHistory"
+            />
+          </div>
         </div>
       </div>
 
@@ -100,7 +111,9 @@ import TimeToSpeedCalculator from './components/TimeToSpeedCalculator.vue'
 import PaceToTimeCalculator from './components/PaceToTimeCalculator.vue'
 import ResultDisplay from './components/ResultDisplay.vue'
 import DistanceSettings from './components/DistanceSettings.vue'
+import CalculationHistory from './components/CalculationHistory.vue'
 import { calculatePaceFromTime, calculateTimeFromPace } from './api/calculator'
+import { getHistory, addHistory, removeHistory, clearHistory } from './utils/historyStorage'
 
 const activeTab = ref('time')
 const result = ref(null)
@@ -112,8 +125,12 @@ const distanceSettings = ref({
   halfDistance: null
 })
 
-// 从 localStorage 加载距离设置
+// 历史记录列表
+const historyList = ref([])
+
+// 从 localStorage 加载距离设置与历史记录
 onMounted(() => {
+  // 加载距离设置
   const saved = localStorage.getItem('marathonDistanceSettings')
   if (saved) {
     try {
@@ -122,6 +139,9 @@ onMounted(() => {
       console.error('Failed to load distance settings:', e)
     }
   }
+
+  // 加载历史记录
+  historyList.value = getHistory()
 })
 
 // 保存距离设置
@@ -155,6 +175,8 @@ const handleTimeCalculation = async (data) => {
     }
     const response = await calculatePaceFromTime(requestData)
     result.value = response
+    // 计算成功后保存到历史记录，包含输入数据
+    historyList.value = addHistory(response, 'time', data)
   } catch (err) {
     error.value = err.response?.data?.message || '计算失败，请检查输入并重试'
   } finally {
@@ -175,10 +197,22 @@ const handlePaceCalculation = async (data) => {
     }
     const response = await calculateTimeFromPace(requestData)
     result.value = response
+    // 计算成功后保存到历史记录，包含输入数据
+    historyList.value = addHistory(response, 'pace', data)
   } catch (err) {
     error.value = err.response?.data?.message || '计算失败，请检查输入并重试'
   } finally {
     loading.value = false
   }
+}
+
+/** 删除单条历史记录 */
+const handleRemoveHistory = (id) => {
+  historyList.value = removeHistory(id)
+}
+
+/** 清空所有历史记录 */
+const handleClearHistory = () => {
+  historyList.value = clearHistory()
 }
 </script>
