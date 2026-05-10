@@ -72,6 +72,16 @@
         </div>
       </div>
 
+      <!-- 历史记录区域 -->
+      <div class="mt-8">
+        <HistoryList
+          :history="historyList"
+          @delete="deleteHistoryItem"
+          @clear="clearAllHistory"
+          @select="selectHistoryItem"
+        />
+      </div>
+
       <!-- 页脚说明 -->
       <footer class="mt-12 text-center text-gray-500 text-sm">
         <p v-if="distanceSettings.fullDistance || distanceSettings.halfDistance" class="mb-2 text-blue-600 font-semibold">
@@ -100,8 +110,10 @@ import TimeToSpeedCalculator from './components/TimeToSpeedCalculator.vue'
 import PaceToTimeCalculator from './components/PaceToTimeCalculator.vue'
 import ResultDisplay from './components/ResultDisplay.vue'
 import DistanceSettings from './components/DistanceSettings.vue'
+import HistoryList from './components/HistoryList.vue'
 import { calculatePaceFromTime, calculateTimeFromPace } from './api/calculator'
 
+// ========== 基础状态 ==========
 const activeTab = ref('time')
 const result = ref(null)
 const loading = ref(false)
@@ -112,17 +124,144 @@ const distanceSettings = ref({
   halfDistance: null
 })
 
-// 从 localStorage 加载距离设置
+// ========== 历史记录相关状态 ==========
+// 历史记录数组，用于存储所有计算记录
+const historyList = ref([])
+// localStorage 存储键名
+const HISTORY_STORAGE_KEY = 'marathonCalculatorHistory'
+// 最大历史记录数量限制
+const MAX_HISTORY_ITEMS = 50
+
+// ========== 页面初始化：加载缓存数据 ==========
 onMounted(() => {
-  const saved = localStorage.getItem('marathonDistanceSettings')
-  if (saved) {
+  // 加载距离设置
+  const savedSettings = localStorage.getItem('marathonDistanceSettings')
+  if (savedSettings) {
     try {
-      distanceSettings.value = JSON.parse(saved)
+      distanceSettings.value = JSON.parse(savedSettings)
     } catch (e) {
       console.error('Failed to load distance settings:', e)
     }
   }
+  
+  // 加载历史记录
+  loadHistoryFromStorage()
 })
+
+// ========== 历史记录相关函数 ==========
+/**
+ * 从 localStorage 加载历史记录
+ * 包含异常处理，避免缓存数据格式错误导致页面崩溃
+ */
+const loadHistoryFromStorage = () => {
+  const saved = localStorage.getItem(HISTORY_STORAGE_KEY)
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved)
+      // 校验数据格式是否为数组
+      if (Array.isArray(parsed)) {
+        historyList.value = parsed
+      }
+    } catch (e) {
+      console.error('Failed to load history:', e)
+      // 如果解析失败，清空历史记录（避免坏数据影响后续操作）
+      historyList.value = []
+    }
+  }
+}
+
+/**
+ * 保存历史记录到 localStorage
+ * 每次修改历史记录后调用此方法持久化数据
+ */
+const saveHistoryToStorage = () => {
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(historyList.value))
+  } catch (e) {
+    console.error('Failed to save history:', e)
+  }
+}
+
+/**
+ * 添加一条新的历史记录
+ * @param {Object} data - 计算输入数据
+ * @param {Object} response - 计算结果响应
+ * @param {string} type - 计算类型 ('timeToPace' 或 'paceToTime')
+ */
+const addHistoryItem = (data, response, type) => {
+  // 生成唯一ID（使用时间戳 + 随机数）
+  const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+  
+  // 获取距离类型标签
+  const distanceTypeLabel = data.distanceType === 'FULL' ? '全程马拉松' : '半程马拉松'
+  
+  // 根据计算类型生成输入和结果的显示文本
+  let inputDisplay = ''
+  let resultDisplay = ''
+  
+  if (type === 'timeToPace') {
+    // 时间→配速
+    inputDisplay = `${String(data.hours || 0).padStart(2, '0')}:${String(data.minutes || 0).padStart(2, '0')}:${String(data.seconds || 0).padStart(2, '0')}`
+    resultDisplay = `${response.pace}/公里`
+  } else {
+    // 配速→时间
+    inputDisplay = `${String(data.paceMinutes || 0).padStart(2, '0')}:${String(data.paceSeconds || 0).padStart(2, '0')}/公里`
+    resultDisplay = response.finishTime
+  }
+  
+  // 创建历史记录对象
+  const historyItem = {
+    id,
+    type,
+    timestamp: Date.now(),
+    distanceTypeLabel,
+    distanceType: data.distanceType,
+    inputDisplay,
+    resultDisplay,
+    inputData: { ...data },
+    resultData: { ...response }
+  }
+  
+  // 将新记录添加到数组开头（最新的在最上面）
+  historyList.value.unshift(historyItem)
+  
+  // 限制最大记录数量
+  if (historyList.value.length > MAX_HISTORY_ITEMS) {
+    historyList.value = historyList.value.slice(0, MAX_HISTORY_ITEMS)
+  }
+  
+  // 保存到 localStorage
+  saveHistoryToStorage()
+}
+
+/**
+ * 删除单条历史记录
+ * @param {string} id - 要删除的记录ID
+ */
+const deleteHistoryItem = (id) => {
+  historyList.value = historyList.value.filter(item => item.id !== id)
+  saveHistoryToStorage()
+}
+
+/**
+ * 清空所有历史记录
+ */
+const clearAllHistory = () => {
+  historyList.value = []
+  saveHistoryToStorage()
+}
+
+/**
+ * 从历史记录中恢复数据并显示结果
+ * @param {Object} item - 历史记录项
+ */
+const selectHistoryItem = (item) => {
+  // 切换到对应的计算类型标签页
+  activeTab.value = item.type === 'timeToPace' ? 'time' : 'pace'
+  // 直接显示保存的结果
+  result.value = item.resultData
+  error.value = null
+}
 
 // 保存距离设置
 const saveDistanceSettings = (settings) => {
@@ -142,6 +281,11 @@ const getCustomDistance = (distanceType) => {
   return null
 }
 
+/**
+ * 处理"时间→配速"计算请求
+ * 计算成功后自动添加到历史记录
+ * @param {Object} data - 用户输入的计算数据
+ */
 const handleTimeCalculation = async (data) => {
   loading.value = true
   error.value = null
@@ -155,6 +299,8 @@ const handleTimeCalculation = async (data) => {
     }
     const response = await calculatePaceFromTime(requestData)
     result.value = response
+    // 计算成功后添加到历史记录
+    addHistoryItem(data, response, 'timeToPace')
   } catch (err) {
     error.value = err.response?.data?.message || '计算失败，请检查输入并重试'
   } finally {
@@ -162,6 +308,11 @@ const handleTimeCalculation = async (data) => {
   }
 }
 
+/**
+ * 处理"配速→时间"计算请求
+ * 计算成功后自动添加到历史记录
+ * @param {Object} data - 用户输入的计算数据
+ */
 const handlePaceCalculation = async (data) => {
   loading.value = true
   error.value = null
@@ -175,6 +326,8 @@ const handlePaceCalculation = async (data) => {
     }
     const response = await calculateTimeFromPace(requestData)
     result.value = response
+    // 计算成功后添加到历史记录
+    addHistoryItem(data, response, 'paceToTime')
   } catch (err) {
     error.value = err.response?.data?.message || '计算失败，请检查输入并重试'
   } finally {
