@@ -30,7 +30,7 @@
         v-for="(item, index) in historyList"
         :key="item.id"
         class="history-item p-4 bg-gray-50 rounded-lg hover:bg-blue-50 cursor-pointer transition-all duration-200 border border-transparent hover:border-blue-200"
-        @click="handleSelectItem(item)"
+        @click="handleViewDetail(item)"
       >
         <div class="flex items-start justify-between">
           <div class="flex-1">
@@ -93,7 +93,7 @@ const props = defineProps({
 const emit = defineEmits([
   'delete',      // 删除单条记录事件
   'clear',       // 清空所有记录事件
-  'select'       // 选择某条记录事件
+  'viewDetail'   // 查看某条记录详情事件
 ])
 
 /**
@@ -147,11 +147,11 @@ const handleClearAll = () => {
 }
 
 /**
- * 选择某条历史记录
+ * 查看某条历史记录详情
  * @param {Object} item - 选中的历史记录
  */
-const handleSelectItem = (item) => {
-  emit('select', item)
+const handleViewDetail = (item) => {
+  emit('viewDetail', item)
 }
 </script>
 

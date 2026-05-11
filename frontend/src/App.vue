@@ -97,16 +97,86 @@
           </div>
           
           <!-- 历史记录面板（可折叠） -->
-          <div v-if="showHistory" class="animate-fade-in">
+          <div v-show="showHistory" class="animate-fade-in">
             <HistoryRecord
               :history-list="historyList"
               @delete="deleteHistoryItem"
               @clear="clearAllHistory"
-              @select="selectHistoryItem"
+              @view-detail="viewHistoryDetail"
             />
           </div>
         </div>
       </div>
+
+      <!-- 历史详情弹框 -->
+      <Teleport to="body">
+        <Transition name="modal">
+          <div
+            v-if="showHistoryDetail && selectedHistoryItem"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <!-- 遮罩层 -->
+            <div
+              class="absolute inset-0 bg-black/50 backdrop-blur-sm"
+              @click="closeHistoryDetail"
+            ></div>
+            
+            <!-- 弹框内容 -->
+            <div class="relative w-full max-w-lg animate-fade-in">
+              <div class="card">
+                <!-- 弹框头部 -->
+                <div class="flex items-center justify-between mb-6">
+                  <div>
+                    <h2 class="text-2xl font-bold text-gray-800">
+                      📋 历史记录详情
+                    </h2>
+                    <div class="flex items-center gap-2 mt-1">
+                      <span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
+                        {{ selectedHistoryItem.calculationType === 'timeToPace' ? '时间→配速' : '配速→时间' }}
+                      </span>
+                      <span class="text-xs text-gray-500">
+                        {{ new Date(selectedHistoryItem.createdAt).toLocaleString('zh-CN') }}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    @click="closeHistoryDetail"
+                    class="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                    title="关闭"
+                  >
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+
+                <!-- 复用 ResultDisplay 展示详情 -->
+                <ResultDisplay
+                  :result="selectedHistoryItem.result"
+                  :loading="false"
+                  :error="null"
+                />
+
+                <!-- 底部操作按钮 -->
+                <div class="mt-6 flex gap-3">
+                  <button
+                    @click="applyHistoryResult"
+                    class="btn-primary flex-1"
+                  >
+                    ✅ 应用此结果
+                  </button>
+                  <button
+                    @click="closeHistoryDetail"
+                    class="btn-secondary flex-1"
+                  >
+                    关闭
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Transition>
+      </Teleport>
 
       <!-- 页脚说明 -->
       <footer class="mt-12 text-center text-gray-500 text-sm">
@@ -150,6 +220,8 @@ const loading = ref(false)
 const error = ref(null)
 const showSettings = ref(false)
 const showHistory = ref(false)
+const showHistoryDetail = ref(false) // 历史详情弹框显示状态
+const selectedHistoryItem = ref(null) // 当前选中的历史记录项
 const distanceSettings = ref({
   fullDistance: null,
   halfDistance: null
@@ -254,13 +326,33 @@ const clearAllHistory = () => {
 }
 
 /**
- * 选择历史记录，将其结果展示出来
+ * 查看历史记录详情（弹框显示）
  * @param {Object} item - 选中的历史记录项
  */
-const selectHistoryItem = (item) => {
-  result.value = item.result
-  // 关闭历史记录面板
-  showHistory.value = false
+const viewHistoryDetail = (item) => {
+  selectedHistoryItem.value = item
+  showHistoryDetail.value = true
+}
+
+/**
+ * 关闭历史详情弹框
+ */
+const closeHistoryDetail = () => {
+  showHistoryDetail.value = false
+  selectedHistoryItem.value = null
+}
+
+/**
+ * 应用历史记录结果到主页面
+ * 将历史记录的结果展示在主结果区域
+ */
+const applyHistoryResult = () => {
+  if (selectedHistoryItem.value) {
+    // 将历史结果应用到主结果区域
+    result.value = selectedHistoryItem.value.result
+    // 关闭弹框
+    closeHistoryDetail()
+  }
 }
 
 // 从 localStorage 加载距离设置和历史记录

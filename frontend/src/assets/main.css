@@ -29,6 +29,22 @@
     @apply bg-white rounded-2xl shadow-lg p-6 transition-all duration-300 hover:shadow-xl;
   }
   
+  /* 弹框动画 */
+  .modal-enter-active,
+  .modal-leave-active {
+    transition: all 0.3s ease;
+  }
+  
+  .modal-enter-from,
+  .modal-leave-to {
+    opacity: 0;
+  }
+  
+  .modal-enter-from .card,
+  .modal-leave-to .card {
+    transform: scale(0.9) translateY(20px);
+  }
+  
   .btn-primary {
     @apply bg-gradient-to-r from-blue-500 to-cyan-500 text-white font-semibold py-3 px-6 rounded-lg 
            transition-all duration-300 hover:from-blue-600 hover:to-cyan-600 hover:shadow-lg 
