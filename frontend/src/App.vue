@@ -3,6 +3,29 @@
     <div class="max-w-6xl mx-auto">
       <!-- 标题 -->
       <header class="text-center mb-12 animate-fade-in relative">
+        <!-- 历史记录按钮 -->
+        <button
+          @click="showHistory = !showHistory"
+          :class="[
+            'absolute top-0 left-0 p-3 transition-colors rounded-lg',
+            showHistory 
+              ? 'text-blue-600 bg-blue-50' 
+              : 'text-gray-500 hover:text-blue-600 hover:bg-gray-100'
+          ]"
+          title="历史记录"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <!-- 历史记录数量角标 -->
+          <span 
+            v-if="historyList.length > 0"
+            class="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center"
+          >
+            {{ historyList.length }}
+          </span>
+        </button>
+        
         <!-- 设置按钮 -->
         <button
           @click="showSettings = true"
@@ -66,9 +89,22 @@
           />
         </div>
 
-        <!-- 右侧：结果展示 -->
-        <div class="card animate-fade-in">
-          <ResultDisplay :result="result" :loading="loading" :error="error" />
+        <!-- 右侧：结果展示和历史记录 -->
+        <div class="space-y-8">
+          <!-- 结果展示 -->
+          <div class="card animate-fade-in">
+            <ResultDisplay :result="result" :loading="loading" :error="error" />
+          </div>
+          
+          <!-- 历史记录面板（可折叠） -->
+          <div v-if="showHistory" class="animate-fade-in">
+            <HistoryRecord
+              :history-list="historyList"
+              @delete="deleteHistoryItem"
+              @clear="clearAllHistory"
+              @select="selectHistoryItem"
+            />
+          </div>
         </div>
       </div>
 
@@ -100,28 +136,147 @@ import TimeToSpeedCalculator from './components/TimeToSpeedCalculator.vue'
 import PaceToTimeCalculator from './components/PaceToTimeCalculator.vue'
 import ResultDisplay from './components/ResultDisplay.vue'
 import DistanceSettings from './components/DistanceSettings.vue'
+import HistoryRecord from './components/HistoryRecord.vue'
 import { calculatePaceFromTime, calculateTimeFromPace } from './api/calculator'
+
+// localStorage 存储键名
+const HISTORY_STORAGE_KEY = 'marathonCalculatorHistory'
+// 最大历史记录数量
+const MAX_HISTORY_COUNT = 20
 
 const activeTab = ref('time')
 const result = ref(null)
 const loading = ref(false)
 const error = ref(null)
 const showSettings = ref(false)
+const showHistory = ref(false)
 const distanceSettings = ref({
   fullDistance: null,
   halfDistance: null
 })
+// 历史记录列表
+const historyList = ref([])
 
-// 从 localStorage 加载距离设置
+/**
+ * 校验历史记录项是否有效
+ * @param {Object} item - 历史记录项
+ * @returns {boolean} 是否有效
+ */
+const isValidHistoryItem = (item) => {
+  return item && 
+         item.id && 
+         item.result && 
+         typeof item.result === 'object' &&
+         item.calculationType &&
+         item.createdAt
+}
+
+/**
+ * 从 localStorage 加载历史记录
+ * 包含异常处理，防止缓存数据格式错误导致页面崩溃
+ */
+const loadHistoryFromStorage = () => {
+  try {
+    const saved = localStorage.getItem(HISTORY_STORAGE_KEY)
+    if (saved) {
+      const parsed = JSON.parse(saved)
+      // 校验数据格式必须为数组
+      if (Array.isArray(parsed)) {
+        // 过滤掉无效的历史记录（result 不存在或格式错误的记录）
+        historyList.value = parsed.filter(isValidHistoryItem)
+        // 如果有无效记录被过滤，重新保存有效数据
+        if (historyList.value.length !== parsed.length) {
+          saveHistoryToStorage()
+        }
+      }
+    }
+  } catch (e) {
+    console.error('加载历史记录失败:', e)
+    // 加载失败时清空历史记录，避免使用损坏的数据
+    historyList.value = []
+  }
+}
+
+/**
+ * 保存历史记录到 localStorage
+ * 在每次历史记录变更时自动调用
+ */
+const saveHistoryToStorage = () => {
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(historyList.value))
+  } catch (e) {
+    console.error('保存历史记录失败:', e)
+  }
+}
+
+/**
+ * 添加计算结果到历史记录
+ * 最新的记录排在最前面，超过最大数量时删除最早的记录
+ * @param {Object} resultData - 计算结果数据
+ * @param {string} calculationType - 计算类型 ('timeToPace' 或 'paceToTime')
+ */
+const addToHistory = (resultData, calculationType) => {
+  // 创建历史记录项
+  const historyItem = {
+    id: Date.now(), // 使用时间戳作为唯一ID
+    result: resultData,
+    calculationType: calculationType,
+    createdAt: Date.now() // 记录创建时间
+  }
+  
+  // 将新记录添加到列表开头（最新的在最前面）
+  historyList.value.unshift(historyItem)
+  
+  // 限制历史记录最大数量
+  if (historyList.value.length > MAX_HISTORY_COUNT) {
+    historyList.value = historyList.value.slice(0, MAX_HISTORY_COUNT)
+  }
+  
+  // 保存到 localStorage
+  saveHistoryToStorage()
+}
+
+/**
+ * 删除单条历史记录
+ * @param {number} index - 要删除的记录索引
+ */
+const deleteHistoryItem = (index) => {
+  historyList.value.splice(index, 1)
+  saveHistoryToStorage()
+}
+
+/**
+ * 清空所有历史记录
+ */
+const clearAllHistory = () => {
+  historyList.value = []
+  saveHistoryToStorage()
+}
+
+/**
+ * 选择历史记录，将其结果展示出来
+ * @param {Object} item - 选中的历史记录项
+ */
+const selectHistoryItem = (item) => {
+  result.value = item.result
+  // 关闭历史记录面板
+  showHistory.value = false
+}
+
+// 从 localStorage 加载距离设置和历史记录
 onMounted(() => {
-  const saved = localStorage.getItem('marathonDistanceSettings')
-  if (saved) {
+  // 加载距离设置
+  const savedSettings = localStorage.getItem('marathonDistanceSettings')
+  if (savedSettings) {
     try {
-      distanceSettings.value = JSON.parse(saved)
+      distanceSettings.value = JSON.parse(savedSettings)
     } catch (e) {
       console.error('Failed to load distance settings:', e)
     }
   }
+  
+  // 加载历史记录
+  loadHistoryFromStorage()
 })
 
 // 保存距离设置
@@ -155,6 +310,8 @@ const handleTimeCalculation = async (data) => {
     }
     const response = await calculatePaceFromTime(requestData)
     result.value = response
+    // 计算成功后添加到历史记录，类型为 'timeToPace'（时间→配速）
+    addToHistory(response, 'timeToPace')
   } catch (err) {
     error.value = err.response?.data?.message || '计算失败，请检查输入并重试'
   } finally {
@@ -175,6 +332,8 @@ const handlePaceCalculation = async (data) => {
     }
     const response = await calculateTimeFromPace(requestData)
     result.value = response
+    // 计算成功后添加到历史记录，类型为 'paceToTime'（配速→时间）
+    addToHistory(response, 'paceToTime')
   } catch (err) {
     error.value = err.response?.data?.message || '计算失败，请检查输入并重试'
   } finally {
